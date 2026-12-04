@@ -140,7 +140,7 @@ All three stages put frame 0 at the same origin. At 3840×2160 that's **(1752, 8
 ## Repository layout
 
 ```
-aminus-boot-theme/
+aminus-hypno-cube-boot-theme//
 ├── install.sh                 # idempotent installer / uninstaller
 ├── plymouth/aminus/           # Plymouth script theme + assets
 ├── grub/aminus/               # GRUB2 theme + assets + fonts
