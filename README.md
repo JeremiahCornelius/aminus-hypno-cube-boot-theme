@@ -59,8 +59,8 @@ Captured at 3840×2160 from the real renderers: GRUB via `grub-emu` and Plymouth
 ## Install
 
 ```sh
-tar xzf aminus-boot-theme.tar.gz
-cd aminus-boot-theme
+git clone https://github.com/JeremiahCornelius/aminus-hypno-cube-boot-theme.git
+cd aminus-hypno-cube-boot-theme
 sudo ./install.sh
 ```
 
