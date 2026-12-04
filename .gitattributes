@@ -1,0 +1,5 @@
+*.png  binary
+*.gif  binary
+*.pf2  binary
+*.sh   text eol=lf
+06_aminus_handoff text eol=lf

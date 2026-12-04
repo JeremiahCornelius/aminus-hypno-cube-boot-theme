@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Aminus
+Description=Looping Aminus animation, screen-centred and height-scaled, on Ubuntu bgrt/spinner styling with #F4F5FF in place of #E95420. Pairs with the 'aminus' GRUB2 theme for a seamless handoff.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/aminus
+ScriptFile=/usr/share/plymouth/themes/aminus/aminus.script

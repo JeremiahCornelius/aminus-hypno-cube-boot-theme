@@ -1,0 +1,197 @@
+// aminus.script -- Plymouth script-module theme
+//
+// Geometry is authored at 3840x2160 with DeviceScale=1. Every size below is a
+// reference pixel value passed through px(), which scales by screen height so
+// the layout is identical (proportionally) at any resolution. At 2160p the
+// animation draws 1:1 at the exact origin baked into the GRUB theme
+// background, so the GRUB -> Plymouth handoff has no visible jump.
+//
+// Layout follows Ubuntu's bgrt/two-step:  logo centre, dialog at 0.70,
+// title at 0.382, messages below. Orange #E95420 -> blue-white #F4F5FF.
+
+REF_H           = 2160;
+FRAMES          = 70;
+TICKS_PER_FRAME = 5;      // script refresh runs at 50 Hz; source is 10 fps
+DIALOG_V_ALIGN  = 0.70;   // bgrt DialogVerticalAlignment
+TITLE_V_ALIGN   = 0.30;   // above the logo (logo spans ~0.40-0.60)
+MESSAGE_V_ALIGN = 0.86;
+
+FG.r = 0.957; FG.g = 0.961; FG.b = 1.0;    // #F4F5FF
+DIM.r = 0.54; DIM.g = 0.55; DIM.b = 0.58;  // #8A8C94 (matches GRUB item colour)
+
+screen.x = Window.GetX(0);
+screen.y = Window.GetY(0);
+screen.w = Window.GetWidth(0);
+screen.h = Window.GetHeight(0);
+scale    = screen.h / REF_H;
+
+fun px(v) {
+    return Math.Int(v * scale + 0.5);
+}
+
+fun fit(img) {
+    if (scale == 1) return img;
+    return img.Scale(Math.Max(1, px(img.GetWidth())), Math.Max(1, px(img.GetHeight())));
+}
+
+FONT       = "Sans " + Math.Max(8, px(24));
+TITLE_FONT = "Sans Light " + Math.Max(12, px(60));
+
+fun text(s, c, font) {
+    return Image.Text(s, c.r, c.g, c.b, 1, font);
+}
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+//------------------------------------------------------------------ animation
+for (i = 0; i < FRAMES; i++)
+    anim.frame[i] = fit(Image("frame-" + i + ".png"));
+
+anim.w = anim.frame[0].GetWidth();
+anim.h = anim.frame[0].GetHeight();
+anim.sprite = Sprite(anim.frame[0]);
+anim.sprite.SetX(screen.x + Math.Int(screen.w / 2 - anim.w / 2));
+anim.sprite.SetY(screen.y + Math.Int(screen.h / 2 - anim.h / 2));
+anim.sprite.SetZ(10);
+anim.tick = 0;
+
+fun refresh_callback() {
+    anim.sprite.SetImage(anim.frame[Math.Int(anim.tick / TICKS_PER_FRAME) % FRAMES]);
+    anim.tick++;
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+//------------------------------------------------------ dialog (LUKS et al.)
+dlg.entry.image  = fit(Image("entry.png"));
+dlg.lock.image   = fit(Image("lock.png"));
+dlg.bullet.image = fit(Image("bullet.png"));
+
+dlg.gap   = 0;          // Ubuntu lock + entry are two halves of one box (no inner border)
+dlg.total = dlg.lock.image.GetWidth() + dlg.gap + dlg.entry.image.GetWidth();
+dlg.x     = screen.x + Math.Int(screen.w / 2 - dlg.total / 2);
+dlg.y     = screen.y + Math.Int(screen.h * DIALOG_V_ALIGN - dlg.entry.image.GetHeight() / 2);
+
+dlg.lock.sprite = Sprite(dlg.lock.image);
+dlg.lock.sprite.SetPosition(dlg.x, dlg.y, 100);
+
+dlg.entry.x = dlg.x + dlg.lock.image.GetWidth() + dlg.gap;
+dlg.entry.sprite = Sprite(dlg.entry.image);
+dlg.entry.sprite.SetPosition(dlg.entry.x, dlg.y, 100);
+
+dlg.pad      = Math.Int((dlg.entry.image.GetHeight() - dlg.bullet.image.GetHeight()) / 2);
+dlg.pitch    = dlg.bullet.image.GetWidth() + px(8);
+dlg.max      = Math.Int((dlg.entry.image.GetWidth() - 2 * dlg.pad) / dlg.pitch);
+
+fun dialog_opacity(o) {
+    dlg.lock.sprite.SetOpacity(o);
+    dlg.entry.sprite.SetOpacity(o);
+}
+
+fun dialog_prompt(s) {
+    if (s == "") {
+        dlg.prompt = NULL;
+        return;
+    }
+    dlg.prompt.image  = text(s, FG, FONT);
+    dlg.prompt.sprite = Sprite(dlg.prompt.image);
+    dlg.prompt.sprite.SetPosition(
+        screen.x + Math.Int(screen.w / 2 - dlg.prompt.image.GetWidth() / 2),
+        dlg.y - dlg.prompt.image.GetHeight() - px(24), 100);
+}
+
+fun dialog_hide() {
+    dialog_opacity(0);
+    dlg.prompt  = NULL;
+    dlg.answer  = NULL;
+    dlg.bullets = NULL;
+}
+dialog_hide();
+
+fun display_password_callback(prompt, count) {
+    dialog_opacity(1);
+    dialog_prompt(prompt);
+    dlg.answer  = NULL;
+    dlg.bullets = NULL;
+    shown = Math.Min(count, dlg.max);
+    for (i = 0; i < shown; i++) {
+        dlg.bullets[i] = Sprite(dlg.bullet.image);
+        dlg.bullets[i].SetPosition(dlg.entry.x + dlg.pad + i * dlg.pitch,
+                                   dlg.y + dlg.pad, 101);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+fun display_question_callback(prompt, entry) {
+    dialog_opacity(1);
+    dialog_prompt(prompt);
+    dlg.bullets = NULL;
+    dlg.answer.image  = text(entry, FG, FONT);
+    dlg.answer.sprite = Sprite(dlg.answer.image);
+    dlg.answer.sprite.SetPosition(
+        dlg.entry.x + dlg.pad,
+        dlg.y + Math.Int(dlg.entry.image.GetHeight() / 2 - dlg.answer.image.GetHeight() / 2), 101);
+}
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+
+Plymouth.SetDisplayNormalFunction(dialog_hide);
+
+//------------------------------------------------------------------ messages
+// Script vars are function-local unless qualified; sprites must live globally.
+fun message_callback(s) {
+    global.msg.image  = text(s, DIM, FONT);
+    global.msg.sprite = Sprite(global.msg.image);
+    global.msg.sprite.SetPosition(
+        screen.x + Math.Int(screen.w / 2 - global.msg.image.GetWidth() / 2),
+        screen.y + Math.Int(screen.h * MESSAGE_V_ALIGN), 90);
+}
+Plymouth.SetMessageFunction(message_callback);
+
+fun hide_message_callback(s) {
+    global.msg = NULL;
+}
+Plymouth.SetHideMessageFunction(hide_message_callback);
+
+//------------------------------------- update / upgrade / reset modes (bgrt)
+fun system_update_callback(progress) {
+    p = Math.Clamp(progress, 0, 100);
+    bar.fg = Sprite(bar.src.Scale(Math.Max(1, Math.Int(bar.w * p / 100)), bar.h));
+    bar.fg.SetPosition(bar.x, bar.y, 96);
+    bar.pct.image  = text("" + Math.Int(p) + "%", DIM, FONT);
+    bar.pct.sprite = Sprite(bar.pct.image);
+    bar.pct.sprite.SetPosition(screen.x + Math.Int(screen.w / 2 - bar.pct.image.GetWidth() / 2),
+                               bar.y + bar.h + px(24), 96);
+}
+
+mode = Plymouth.GetMode();
+if (mode == "updates") {
+    ui.title = "Installing Updates...";
+} else if (mode == "system-upgrade") {
+    ui.title = "Upgrading System...";
+} else if (mode == "firmware-upgrade") {
+    ui.title = "Upgrading Firmware...";
+} else if (mode == "system-reset") {
+    ui.title = "Resetting System...";
+}
+
+if (ui.title) {
+    ui.t.image  = text(ui.title, FG, TITLE_FONT);
+    ui.t.sprite = Sprite(ui.t.image);
+    ui.t.sprite.SetPosition(screen.x + Math.Int(screen.w / 2 - ui.t.image.GetWidth() / 2),
+                            screen.y + Math.Int(screen.h * TITLE_V_ALIGN - ui.t.image.GetHeight()), 90);
+    ui.s.image  = text("Do not turn off your computer", DIM, FONT);
+    ui.s.sprite = Sprite(ui.s.image);
+    ui.s.sprite.SetPosition(screen.x + Math.Int(screen.w / 2 - ui.s.image.GetWidth() / 2),
+                            screen.y + Math.Int(screen.h * TITLE_V_ALIGN) + px(16), 90);
+
+    bar.w = dlg.entry.image.GetWidth();
+    bar.h = px(8);
+    bar.x = screen.x + Math.Int(screen.w / 2 - bar.w / 2);
+    bar.y = screen.y + Math.Int(screen.h * DIALOG_V_ALIGN - bar.h / 2);
+    bar.bg = Sprite(Image("bar-bg.png").Scale(bar.w, bar.h));
+    bar.bg.SetPosition(bar.x, bar.y, 95);
+    bar.src = Image("bar-fg.png");
+
+    Plymouth.SetSystemUpdateFunction(system_update_callback);
+    system_update_callback(0);
+}

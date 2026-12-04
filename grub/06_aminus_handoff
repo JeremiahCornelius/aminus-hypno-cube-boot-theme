@@ -1,0 +1,60 @@
+#! /bin/sh
+# /etc/grub.d/06_aminus_handoff -- installed by aminus-boot-theme
+#
+# GRUB's 00_header ignores GRUB_BACKGROUND whenever GRUB_THEME is set, so the
+# gfxterm (hidden-menu countdown and the moment after an entry is chosen)
+# would otherwise be plain black. This snippet:
+#   1. sets the gfxterm background to the handoff image (logo frame 0 at the
+#      Plymouth origin), and
+#   2. redefines load_video -- the first command of every 10_linux menuentry --
+#      so that, only once an entry is booting, gfxterm text becomes
+#      black-on-black (hides "Loading Linux/initial ramdisk ...") and the
+#      handoff image is re-asserted. The interactive console/editor keep
+#      normal colours.
+set -e
+
+# shellcheck disable=SC2034  # consumed by grub-mkconfig_lib
+prefix="/usr"
+# shellcheck disable=SC2034
+exec_prefix="/usr"
+datarootdir="/usr/share"
+# shellcheck source=/dev/null
+. "$datarootdir/grub/grub-mkconfig_lib"
+
+HANDOFF="/boot/grub/themes/aminus/handoff.png"
+
+[ -f "$HANDOFF" ] || exit 0
+is_path_readable_by_grub "$HANDOFF" || {
+  gettext_printf "aminus: %s not readable by GRUB, skipping handoff\n" "$HANDOFF" >&2
+  exit 0
+}
+gettext_printf "Found aminus handoff background: %s\n" "$HANDOFF" >&2
+
+# shellcheck disable=SC2154  # grub_probe set by grub-mkconfig_lib
+prepare_grub_to_access_device "$(${grub_probe} --target=device "$HANDOFF")"
+rel="$(make_system_path_relative_to_its_root "$HANDOFF")"
+
+cat <<EOF
+insmod png
+set aminus_handoff="(\$root)${rel}"
+if background_image -m stretch "\$aminus_handoff"; then
+  true
+fi
+
+function load_video {
+  if [ x\$feature_all_video_module = xy ]; then
+    insmod all_video
+  else
+    insmod efi_gop
+    insmod efi_uga
+    insmod ieee1275_fb
+    insmod vbe
+    insmod vga
+    insmod video_bochs
+    insmod video_cirrus
+  fi
+  background_image -m stretch "\$aminus_handoff"
+  set color_normal=black/black
+  set color_highlight=black/black
+}
+EOF
